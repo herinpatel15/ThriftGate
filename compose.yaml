@@ -1,0 +1,21 @@
+# Runs Postgres for the request log. Only this computer can reach it (127.0.0.1).
+# Port 5433 avoids a clash with a Postgres you may already have on 5432.
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: thriftgate
+      POSTGRES_PASSWORD: thriftgate # fine for a database that only this computer can reach
+      POSTGRES_DB: thriftgate
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U thriftgate -h 127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db-data:

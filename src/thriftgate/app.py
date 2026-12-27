@@ -1,7 +1,6 @@
 """The gateway: one API in front of the local and the hosted model."""
 
 import time
-import uuid
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 
@@ -15,10 +14,10 @@ from thriftgate.backends import (
     OpenAICompatibleBackend,
     SimulatedBackend,
 )
-from thriftgate.checks import run_check
 from thriftgate.checks.code_check import CodeRunner, DockerCodeRunner
 from thriftgate.checks.types import CheckUnavailable
 from thriftgate.config import Settings
+from thriftgate.router import Prices, PrivateRequestError, RoutedAnswer, Router
 from thriftgate.schemas import (
     ChatRequest,
     ChatResponse,
@@ -27,12 +26,15 @@ from thriftgate.schemas import (
     Message,
     Route,
 )
+from thriftgate.store import PostgresStore, Store, StoreUnavailable
 
 
-def build_backends(settings: Settings, client: httpx.AsyncClient) -> dict[Route, Backend]:
+def build_backends(
+    settings: Settings, local_client: httpx.AsyncClient, hosted_client: httpx.AsyncClient
+) -> dict[Route, Backend]:
     local = OpenAICompatibleBackend(
         name="local",
-        client=client,
+        client=local_client,
         base_url=settings.local_base_url,
         model=settings.local_model,
     )
@@ -40,7 +42,7 @@ def build_backends(settings: Settings, client: httpx.AsyncClient) -> dict[Route,
     if settings.hosted_mode == "real":
         hosted = OpenAICompatibleBackend(
             name="hosted",
-            client=client,
+            client=hosted_client,
             base_url=settings.hosted_base_url,
             model=settings.hosted_model,
             api_key=settings.hosted_api_key.get_secret_value(),
@@ -49,38 +51,100 @@ def build_backends(settings: Settings, client: httpx.AsyncClient) -> dict[Route,
     return {"local": local, "hosted": hosted}
 
 
+def build_prices(settings: Settings) -> Prices | None:
+    if settings.hosted_input_usd_per_mtok is None or settings.hosted_output_usd_per_mtok is None:
+        return None
+    return Prices(settings.hosted_input_usd_per_mtok, settings.hosted_output_usd_per_mtok)
+
+
+def build_response(body: ChatRequest, answer: RoutedAnswer) -> ChatResponse:
+    final = answer.attempts[-1]
+    costs = [attempt.cost_usd for attempt in answer.attempts]
+    return ChatResponse(
+        id=f"chatcmpl-{answer.request_id}",
+        created=int(time.time()),
+        model=body.model,
+        choices=[
+            Choice(
+                message=Message(role="assistant", content=answer.completion.text),
+                finish_reason=answer.completion.finish_reason,
+            )
+        ],
+        usage=answer.completion.usage,
+        thriftgate=GatewayInfo(
+            route=final.route,
+            escalated=len(answer.attempts) > 1,
+            kept_private=answer.kept_private,
+            check=final.check,
+            total_ms=answer.total_ms,
+            cost_usd=None if None in costs else float(sum(costs)),
+            attempts=answer.attempts,
+        ),
+    )
+
+
 def create_app(
     settings: Settings | None = None,
     backends: Mapping[Route, Backend] | None = None,
     code_runner: CodeRunner | None = None,
+    store: Store | None = None,
 ) -> FastAPI:
-    """Build the app. Tests pass fake backends, so they need no model and no network."""
+    """Build the app. Tests pass fakes, so they need no model, network or database."""
     settings = settings or Settings()
-    runner = code_runner or DockerCodeRunner(
-        image=settings.code_check_image, timeout_seconds=settings.code_check_timeout_seconds
-    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        async with httpx.AsyncClient(timeout=settings.request_timeout_seconds) as client:
-            app.state.backends = backends or build_backends(settings, client)
-            yield
+        timeout = settings.request_timeout_seconds
+        postgres = None if store else PostgresStore(settings.database_url.get_secret_value())
+        if postgres:
+            await postgres.open()
+        try:
+            async with (
+                # trust_env=False: a proxy setting must not carry local requests elsewhere.
+                httpx.AsyncClient(timeout=timeout, trust_env=False) as local_client,
+                httpx.AsyncClient(timeout=timeout) as hosted_client,
+            ):
+                app.state.store = store or postgres
+                app.state.backends = backends or build_backends(
+                    settings, local_client, hosted_client
+                )
+                app.state.router = Router(
+                    backends=app.state.backends,
+                    code_runner=code_runner
+                    or DockerCodeRunner(
+                        image=settings.code_check_image,
+                        timeout_seconds=settings.code_check_timeout_seconds,
+                    ),
+                    store=app.state.store,
+                    hosted_prices=build_prices(settings),
+                )
+                yield
+        finally:
+            if postgres:
+                await postgres.close()
 
-    app = FastAPI(title="ThriftGate", version="0.2.0", lifespan=lifespan)
+    app = FastAPI(title="ThriftGate", version="0.3.0", lifespan=lifespan)
+
+    def error_response(status_code: int, error_type: str, exc: Exception) -> JSONResponse:
+        return JSONResponse(
+            status_code=status_code, content={"error": {"message": str(exc), "type": error_type}}
+        )
 
     @app.exception_handler(BackendError)
     async def backend_error(_: Request, exc: BackendError) -> JSONResponse:
-        return JSONResponse(
-            status_code=exc.status_code,
-            content={"error": {"message": str(exc), "type": "backend_error"}},
-        )
+        return error_response(exc.status_code, "backend_error", exc)
 
     @app.exception_handler(CheckUnavailable)
     async def check_unavailable(_: Request, exc: CheckUnavailable) -> JSONResponse:
-        return JSONResponse(
-            status_code=503,
-            content={"error": {"message": str(exc), "type": "check_unavailable"}},
-        )
+        return error_response(503, "check_unavailable", exc)
+
+    @app.exception_handler(StoreUnavailable)
+    async def store_unavailable(_: Request, exc: StoreUnavailable) -> JSONResponse:
+        return error_response(503, "log_unavailable", exc)
+
+    @app.exception_handler(PrivateRequestError)
+    async def private_request(_: Request, exc: PrivateRequestError) -> JSONResponse:
+        return error_response(403, "private_request", exc)
 
     @app.get("/healthz")
     async def healthz(request: Request) -> dict[str, object]:
@@ -88,6 +152,7 @@ def create_app(
         hosted: Backend = request.app.state.backends["hosted"]
         return {
             "gateway": "up",
+            "database": "up" if await request.app.state.store.is_up() else "down",
             "local": "up" if await local.is_up() else "down",
             # Not contacted here, so that a health check never uses your key.
             "hosted": "simulated" if hosted.simulated else "configured",
@@ -98,39 +163,14 @@ def create_app(
         return {
             "object": "list",
             "data": [
-                {"id": route, "object": "model", "created": 0, "owned_by": "thriftgate"}
-                for route in ("local", "hosted")
+                {"id": name, "object": "model", "created": 0, "owned_by": "thriftgate"}
+                for name in ("auto", "local", "hosted")
             ],
         }
 
     @app.post("/v1/chat/completions")
     async def chat(body: ChatRequest, request: Request) -> ChatResponse:
-        backend: Backend = request.app.state.backends[body.model]
-
-        started = time.perf_counter()
-        result = await backend.complete(body.messages, body.max_tokens, body.temperature)
-        latency_ms = (time.perf_counter() - started) * 1000
-
-        check = await run_check(body.task, result.text, runner) if body.task else None
-
-        return ChatResponse(
-            id=f"chatcmpl-{uuid.uuid4().hex}",
-            created=int(time.time()),
-            model=body.model,
-            choices=[
-                Choice(
-                    message=Message(role="assistant", content=result.text),
-                    finish_reason=result.finish_reason,
-                )
-            ],
-            usage=result.usage,
-            thriftgate=GatewayInfo(
-                route=body.model,
-                upstream_model=backend.model,
-                latency_ms=round(latency_ms, 1),
-                simulated=backend.simulated,
-                check=check,
-            ),
-        )
+        router: Router = request.app.state.router
+        return build_response(body, await router.handle(body))
 
     return app

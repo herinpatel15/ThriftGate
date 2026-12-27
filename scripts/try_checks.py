@@ -75,7 +75,7 @@ def main() -> int:
         info = data["thriftgate"]
         check = info["check"]
         print(f"  {'PASS' if check['passed'] else 'FAIL'}: {check['reason']}")
-        print(f"  model {info['latency_ms']} ms, check {check['duration_ms']} ms")
+        print(f"  model {info['attempts'][-1]['latency_ms']} ms, check {check['duration_ms']} ms")
     return 0
 
 

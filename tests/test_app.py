@@ -8,14 +8,16 @@ from thriftgate.backends import BackendError, Completion, SimulatedBackend
 from thriftgate.checks.types import CheckUnavailable, Verdict
 from thriftgate.config import Settings
 from thriftgate.schemas import Usage
+from thriftgate.store import StoreUnavailable
 
 
 class FakeBackend:
-    model = "fake-small"
     simulated = False
 
-    def __init__(self, error=None):
-        self.error = error
+    def __init__(self, model="fake-small", text=None):
+        self.model = model
+        self.text = text
+        self.error = None
         self.calls = 0
 
     async def complete(self, messages, max_tokens, temperature):
@@ -23,7 +25,7 @@ class FakeBackend:
         if self.error:
             raise self.error
         return Completion(
-            text=f"echo: {messages[-1].content}",
+            text=self.text or f"echo: {messages[-1].content}",
             finish_reason="stop",
             usage=Usage(prompt_tokens=2, completion_tokens=3, total_tokens=5),
         )
@@ -41,6 +43,37 @@ class FakeCodeRunner:
         return Verdict(True, "all tests passed")
 
 
+class MemoryStore:
+    """Keeps the log in lists, so tests can look at what would be written."""
+
+    def __init__(self):
+        self.requests, self.attempts, self.outcomes = [], [], []
+        self.fail_on = None
+
+    def _maybe_fail(self, step):
+        if self.fail_on == step:
+            raise StoreUnavailable
+
+    async def start_request(self, request_id, body):
+        self._maybe_fail("start")
+        self.requests.append(body)
+
+    async def add_attempt(self, request_id, number, attempt):
+        self._maybe_fail("attempt")
+        self.attempts.append((number, attempt))
+
+    async def finish_request(self, request_id, outcome, total_ms):
+        self.outcomes.append(outcome)
+
+    async def is_up(self):
+        return self.fail_on is None
+
+
+@pytest.fixture
+def store():
+    return MemoryStore()
+
+
 @pytest.fixture
 def code_runner():
     return FakeCodeRunner()
@@ -52,11 +85,12 @@ def local():
 
 
 @pytest.fixture
-def client(local, code_runner):
+def client(local, code_runner, store):
     app = create_app(
         Settings(_env_file=None, hosted_mode="simulated"),
         {"local": local, "hosted": SimulatedBackend()},
         code_runner,
+        store,
     )
     with TestClient(app) as test_client:
         yield test_client
@@ -74,14 +108,17 @@ def test_local_answer_has_text_tokens_and_time(client):
     assert data["choices"][0]["message"] == {"role": "assistant", "content": "echo: hello"}
     assert data["usage"]["total_tokens"] == 5
     assert data["thriftgate"]["route"] == "local"
-    assert data["thriftgate"]["upstream_model"] == "fake-small"
-    assert data["thriftgate"]["latency_ms"] >= 0
+    [attempt] = data["thriftgate"]["attempts"]
+    assert attempt["upstream_model"] == "fake-small"
+    assert attempt["latency_ms"] >= 0
+    assert data["thriftgate"]["cost_usd"] == 0
 
 
 def test_hosted_goes_to_the_hosted_backend_and_says_it_is_simulated(client, local):
     data = chat(client, model="hosted").json()
     assert local.calls == 0
-    assert data["thriftgate"]["simulated"] is True
+    assert data["thriftgate"]["attempts"][0]["simulated"] is True
+    assert data["thriftgate"]["cost_usd"] is None
     assert data["choices"][0]["message"]["content"].startswith("[SIMULATED]")
     assert data["usage"] is None
 
@@ -105,6 +142,7 @@ def test_backend_failure_is_a_clear_error(client, local):
 def test_health_shows_when_the_local_model_is_down(client, local):
     assert client.get("/healthz").json() == {
         "gateway": "up",
+        "database": "up",
         "local": "up",
         "hosted": "simulated",
     }
@@ -112,8 +150,12 @@ def test_health_shows_when_the_local_model_is_down(client, local):
     assert client.get("/healthz").json()["local"] == "down"
 
 
-def test_models_lists_both_routes(client):
-    assert [m["id"] for m in client.get("/v1/models").json()["data"]] == ["local", "hosted"]
+def test_models_lists_every_choice(client):
+    assert [m["id"] for m in client.get("/v1/models").json()["data"]] == [
+        "auto",
+        "local",
+        "hosted",
+    ]
 
 
 def test_no_task_means_no_check(client):
@@ -121,7 +163,7 @@ def test_no_task_means_no_check(client):
 
 
 def test_failed_check_still_returns_the_answer(client):
-    # Nothing escalates yet. The caller sees the answer and the bad result.
+    # "local" means only local, so nothing escalates.
     response = chat(client, task={"type": "json"})
     check = response.json()["thriftgate"]["check"]
     assert response.status_code == 200

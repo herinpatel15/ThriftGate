@@ -19,7 +19,7 @@ def test_default_is_simulated_and_needs_no_key():
 
 
 def test_real_mode_lists_what_is_missing():
-    with pytest.raises(ValidationError, match="HOSTED_MODEL, HOSTED_API_KEY"):
+    with pytest.raises(ValidationError, match="HOSTED_MODEL, HOSTED_API_KEY, HOSTED_INPUT_USD"):
         make(hosted_mode="real", hosted_base_url="https://example.test/v1")
 
 
@@ -30,6 +30,8 @@ def test_key_is_never_sent_over_plain_http_or_printed():
             hosted_base_url="http://example.test/v1",
             hosted_model="m",
             hosted_api_key="secret-123",
+            hosted_input_usd_per_mtok=1,
+            hosted_output_usd_per_mtok=1,
         )
     assert "secret-123" not in str(error.value)
 
@@ -41,3 +43,9 @@ def test_key_is_hidden_when_settings_are_printed():
 def test_values_come_from_environment(monkeypatch):
     monkeypatch.setenv("LOCAL_MODEL", "another-model")
     assert make().local_model == "another-model"
+
+
+@pytest.mark.parametrize("url", ["http://192.168.1.5:8081/v1", "https://example.test/v1", "x"])
+def test_local_model_must_be_on_this_machine(url):
+    with pytest.raises(ValidationError, match="this machine"):
+        make(local_base_url=url)

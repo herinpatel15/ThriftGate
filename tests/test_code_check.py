@@ -98,5 +98,5 @@ def test_missing_docker_is_unavailable_not_failed(monkeypatch):
 @needs_docker
 def test_no_containers_are_left_behind():
     run(GOOD)
-    command = ["docker", "ps", "--all", "--quiet", "--filter", "name=thriftgate-"]
+    command = ["docker", "ps", "--all", "--quiet", "--filter", "name=tg-check-"]
     assert subprocess.run(command, capture_output=True, text=True).stdout == ""

@@ -83,7 +83,7 @@ class DockerCodeRunner:
         ]  # fmt: skip
 
     async def run(self, answer: str, tests: str) -> Verdict:
-        name = f"thriftgate-{secrets.token_hex(8)}"
+        name = f"tg-check-{secrets.token_hex(8)}"
         token = secrets.token_hex(16)
         job = json.dumps({"token": token, "code": extract_code(answer), "tests": tests})
         try:
