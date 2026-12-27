@@ -10,6 +10,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from thriftgate import __version__
 from thriftgate.backends import (
     Backend,
     BackendError,
@@ -147,7 +148,7 @@ def create_app(
             if postgres:
                 await postgres.close()
 
-    app = FastAPI(title="ThriftGate", version="0.5.0", lifespan=lifespan)
+    app = FastAPI(title="ThriftGate", version=__version__, lifespan=lifespan)
 
     def error_response(status_code: int, error_type: str, exc: Exception) -> JSONResponse:
         return JSONResponse(

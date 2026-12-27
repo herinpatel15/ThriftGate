@@ -25,8 +25,98 @@ your app --> ThriftGate --> key has budget? -- no --> error
 Every try goes to Postgres: tokens, time, cost and check result. No prompt or answer text.
 ```
 
-It is built with FastAPI, llama.cpp, Postgres and Docker. See [the plan](docs/PLAN.md) for the
+It is built with FastAPI, llama.cpp, Postgres and Docker. See [the plan](https://github.com/herinpatel15/ThriftGate/blob/main/docs/PLAN.md) for the
 design decisions.
+
+## Install
+
+You need:
+
+- Python 3.12 or newer
+- [llama.cpp](https://github.com/ggml-org/llama.cpp) to run the local model
+- Docker, for Postgres and the code check
+
+On a Mac with [Homebrew](https://brew.sh): `brew install uv llama.cpp`, and install Docker Desktop.
+The steps below were run on an Apple silicon Mac and on Linux. Windows is not tested.
+
+```sh
+uv tool install git+https://github.com/herinpatel15/ThriftGate.git
+```
+
+With pip, in a virtual environment:
+
+```sh
+python3 -m venv .venv && source .venv/bin/activate
+pip install git+https://github.com/herinpatel15/ThriftGate.git
+```
+
+## Quick start
+
+No API key is needed, and nothing here costs money. The hosted model is simulated until you
+connect one.
+
+**1. Make a folder and start the database**
+
+```sh
+mkdir my-gateway && cd my-gateway
+thriftgate init
+docker pull python:3.13-alpine
+docker compose up -d --wait
+```
+
+**2. Start the local model** (terminal 1, keep it open)
+
+```sh
+llama-server -hf unsloth/Qwen3.5-2B-GGUF:Q4_K_M --no-mmproj --alias qwen3.5-2b --port 8081 -c 4096 --reasoning off
+```
+
+The first run downloads about 1.3 GB.
+
+**3. Start the gateway** (terminal 2, in `my-gateway`)
+
+```sh
+thriftgate serve
+```
+
+**4. Ask a question** (terminal 3, in `my-gateway`)
+
+```sh
+export THRIFTGATE_KEY=$(thriftgate keys create --name me --budget-usd 1)
+
+curl -s http://127.0.0.1:8000/v1/chat/completions \
+  -H "Authorization: Bearer $THRIFTGATE_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"auto","task":{"type":"json"},"messages":[{"role":"user","content":"Give me a JSON object with keys city and country for Paris. Only JSON."}]}'
+```
+
+The answer has the model's text, token counts, and a `thriftgate` part that lists every try with
+its check result, time and cost.
+
+## Use it from your code
+
+ThriftGate follows the OpenAI chat completions format, so the OpenAI Python library works
+(`pip install openai`). Send the ThriftGate extras in `extra_body`.
+
+```python
+import os
+
+from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:8000/v1", api_key=os.environ["THRIFTGATE_KEY"])
+
+response = client.chat.completions.create(
+    model="auto",  # or "local" or "hosted"
+    max_tokens=200,
+    messages=[{"role": "user", "content": "Give me a JSON object with a city key. Only JSON."}],
+    extra_body={"task": {"type": "json"}, "private": False},
+)
+
+print(response.choices[0].message.content)
+print(response.model_extra["thriftgate"]["route"])  # which model wrote the answer
+```
+
+Only `model`, `messages`, `max_tokens`, `temperature`, `task` and `private` are supported.
+Other options, such as streaming and tools, are refused with a clear error.
 
 ## Results
 
@@ -52,90 +142,6 @@ number for "hosted only" or "routed". This project does not yet show that routin
 This run used the model's default randomness. The replay now uses temperature 0, so a new run
 can give different numbers.
 
-## Run it on a Mac
-
-You need [Homebrew](https://brew.sh). No API key is needed, and nothing here costs money.
-
-**1. Install the tools**
-
-```sh
-brew install uv llama.cpp
-```
-
-`uv` installs Python packages. `llama.cpp` runs the local model.
-
-Then open Docker Desktop. Download the image for the code check once, and start the database:
-
-```sh
-docker pull python:3.13-alpine
-docker compose up -d --wait
-```
-
-**2. Run the tests** (from this folder)
-
-```sh
-uv run pytest
-```
-
-You should see `159 passed`. The tests use fake models, so they need no model and no key.
-If Docker is not running, you will see `136 passed, 23 skipped` instead.
-
-**3. Start the local model** (terminal 1, keep it open)
-
-```sh
-llama-server -hf unsloth/Qwen3.5-2B-GGUF:Q4_K_M --no-mmproj --alias qwen3.5-2b --port 8081 -c 4096 --reasoning off
-```
-
-The first run downloads about 1.3 GB.
-
-**4. Start the gateway** (terminal 2, from this folder, keep it open)
-
-```sh
-uv run uvicorn --factory thriftgate.app:create_app --port 8000
-```
-
-**5. Ask a question** (terminal 3, from this folder)
-
-```sh
-export THRIFTGATE_KEY=$(uv run python -m thriftgate.keys create --name me --budget-usd 1)
-
-curl -s http://127.0.0.1:8000/healthz
-
-curl -s http://127.0.0.1:8000/v1/chat/completions \
-  -H "Authorization: Bearer $THRIFTGATE_KEY" \
-  -H 'Content-Type: application/json' \
-  -d '{"model":"local","messages":[{"role":"user","content":"Give me a JSON object with keys city and country for Paris. Only JSON."}]}'
-```
-
-The first line makes a ThriftGate key with a budget of $1 and keeps it in this terminal. It is
-not a provider key. If you close the terminal, make a new one with another name.
-
-The health check should say `"database":"up"` and `"local":"up"`. The answer should contain the model's text, a
-`usage` part with token counts, and a `thriftgate` part that lists every try with its time
-and cost. The exact text and time will differ on your machine.
-
-Change `"model":"local"` to `"model":"hosted"` and ask again. The answer starts with
-`[SIMULATED]`, because no provider is connected yet.
-
-**6. Try the checks, the routing and the log**
-
-```sh
-uv run python scripts/try_checks.py
-uv run python scripts/try_routing.py
-uv run python scripts/try_budget.py
-sh scripts/show_log.sh
-```
-
-`try_checks.py` sends five small tasks and prints `PASS` or `FAIL` for each one, with the reason. The
-second task asks for a table and then checks for JSON, so it should fail.
-
-`try_routing.py` shows one request that stays local, one that moves up, one that is kept
-private, and one that is refused. `try_budget.py` spends a small budget with a pretend model
-and pretend prices, so it costs nothing. `show_log.sh` prints the last 10 tries from Postgres.
-
-Press Ctrl+C in terminals 1 and 2 to stop. `docker compose stop` stops the database and keeps
-its data.
-
 ## Routing
 
 | `model` | What happens |
@@ -155,10 +161,10 @@ log cannot be written, you get an error and no paid call is made.
 Every request needs a ThriftGate key in the header `Authorization: Bearer tg-...`.
 
 ```sh
-uv run python -m thriftgate.keys create --name my-app --budget-usd 1
-uv run python -m thriftgate.keys list
-uv run python -m thriftgate.keys set-budget --name my-app --budget-usd 2
-uv run python -m thriftgate.keys disable --name my-app
+thriftgate keys create --name my-app --budget-usd 1
+thriftgate keys list
+thriftgate keys set-budget --name my-app --budget-usd 2
+thriftgate keys disable --name my-app
 ```
 
 - The budget is a total, not a monthly amount. Raise it with `set-budget`.
@@ -179,7 +185,7 @@ The replay sends the same 30 made-up tasks (10 JSON, 10 quote, 10 code) through 
 local only, hosted only, and routed. The gateway must be running.
 
 ```sh
-uv run python -m thriftgate.replay
+thriftgate replay
 ```
 
 It writes `report.md` and `results.jsonl` to a new folder in `reports/`. By default each task
@@ -227,7 +233,7 @@ Add a `task` to a request, and the answer comes back with a result in `thriftgat
 ## Connect a real hosted model (optional, can cost money)
 
 1. Set a spending limit on the provider's website first.
-2. Run `cp .env.example .env`, then fill in the `HOSTED_` lines in `.env`. Copy the two prices
+2. Run `thriftgate init` if you have no `.env` yet, then fill in the `HOSTED_` lines in `.env`. Copy the two prices
    from the provider's price page.
 3. Restart the gateway.
 
@@ -240,14 +246,14 @@ fake replies only. It has not been run against a real provider yet.
 
 | You see | Do this |
 |---|---|
-| `Cannot reach the local model. Is it running?` | Start step 3, and wait for the download to finish. |
+| `Cannot reach the local model. Is it running?` | Start quick start step 2, and wait for the download to finish. |
 | `address already in use` | Another program uses that port. Stop it, or change the port. If you change 8081, set `LOCAL_BASE_URL` in `.env` too. |
 | `Cannot reach Postgres` | Open Docker Desktop, then run `docker compose up -d --wait`. |
 | `Docker could not start the check` | Open Docker Desktop, wait until it is running, then run `docker pull python:3.13-alpine`. |
-| `Send a valid ThriftGate key` | Run the `export THRIFTGATE_KEY=...` line from step 5 in the same terminal. |
+| `Send a valid ThriftGate key` | Run the `export THRIFTGATE_KEY=...` line from quick start step 4 in the same terminal. |
 | `A key named me already exists` | Use another name, such as `--name me2`. |
-| `The budget of this key is too small for the replay` | Raise it: `uv run python -m thriftgate.keys set-budget --name me --budget-usd 5`. |
-| `The local model took too long` | The Mac is short of memory or busy. Close other apps, or use `unsloth/Qwen3.5-0.8B-GGUF:Q4_K_M` in step 3. |
+| `The budget of this key is too small for the replay` | Raise it: `thriftgate keys set-budget --name me --budget-usd 5`. |
+| `The local model took too long` | The Mac is short of memory or busy. Close other apps, or use `unsloth/Qwen3.5-0.8B-GGUF:Q4_K_M` in quick start step 2. |
 
 ## What does not work yet
 
@@ -266,6 +272,32 @@ fake replies only. It has not been run against a real provider yet.
 
 `.github/workflows/test.yml` runs the style check and all tests, with real Postgres and Docker,
 on every push. It fails if any test is skipped.
+
+## Work on the code
+
+```sh
+git clone https://github.com/herinpatel15/ThriftGate.git
+cd ThriftGate
+docker pull python:3.13-alpine
+docker compose up -d --wait
+uv run pytest
+```
+
+You should see `170 passed`. Some tests are skipped if Docker or Postgres is not running.
+The tests use fake models, so they need no model and no key.
+
+In this folder, put `uv run` before each command, such as `uv run thriftgate serve`. These demos
+need the gateway, the local model and `THRIFTGATE_KEY`:
+
+```sh
+uv run python scripts/try_checks.py
+uv run python scripts/try_routing.py
+uv run python scripts/try_budget.py
+sh scripts/show_log.sh
+```
+
+See [CONTRIBUTING.md](https://github.com/herinpatel15/ThriftGate/blob/main/CONTRIBUTING.md)
+before you open a pull request.
 
 ## Five interview questions
 
@@ -300,3 +332,7 @@ I cannot say yet, because the hosted model was simulated. The replay measures co
 quality and slow requests, because a saving that loses quality is a trade and not a free gain.
 What I can say is that the small model alone got 47% right on my 30 tasks, and 40% of routed
 requests would have gone to the paid model.
+
+## License
+
+[MIT](https://github.com/herinpatel15/ThriftGate/blob/main/LICENSE)

@@ -1,4 +1,4 @@
-"""Create and manage gateway keys: uv run python -m thriftgate.keys --help"""
+"""Create and manage gateway keys: thriftgate keys --help"""
 
 import argparse
 import asyncio
@@ -23,7 +23,7 @@ def dollars(text: str) -> Decimal:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="python -m thriftgate.keys", description=__doc__)
+    parser = argparse.ArgumentParser(prog="thriftgate keys", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
     create = commands.add_parser("create", help="make a new key and print it once")
@@ -78,8 +78,8 @@ async def run(args: argparse.Namespace, database_url: str) -> int:
         await store.close()
 
 
-def main() -> int:
-    args = build_parser().parse_args()
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
     try:
         return asyncio.run(run(args, Settings().database_url.get_secret_value()))
     except StoreUnavailable as exc:

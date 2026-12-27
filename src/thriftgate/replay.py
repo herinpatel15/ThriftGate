@@ -1,4 +1,4 @@
-"""Replay the fixed tasks through three setups: uv run python -m thriftgate.replay --help
+"""Replay the fixed tasks through three setups: thriftgate replay --help
 
 The gateway must be running, and THRIFTGATE_KEY must hold a ThriftGate key.
 """
@@ -26,6 +26,7 @@ from thriftgate.checks.code_check import CodeRunner, DockerCodeRunner
 from thriftgate.checks.types import CheckUnavailable, Task
 from thriftgate.config import Settings
 from thriftgate.report import SETUPS, Result, build_report
+from thriftgate.resources import data_path
 from thriftgate.schemas import ChatRequest
 
 URL = "/v1/chat/completions"
@@ -109,7 +110,7 @@ def ask(client: Client, task: ReplayTask, setup: str, repeat: int, runner: CodeR
     if info["over_budget"]:
         raise ReplayError(
             "The budget of this key is too small for the replay. Raise it with: "
-            "python -m thriftgate.keys set-budget"
+            "thriftgate keys set-budget"
         )
     answer = data["choices"][0]["message"]["content"]
     grade = asyncio.run(run_check(task.grade, answer, runner))
@@ -173,8 +174,8 @@ def highest_cost(
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="python -m thriftgate.replay", description=__doc__)
-    parser.add_argument("--tasks", type=Path, default=Path("tasks/tasks.json"))
+    parser = argparse.ArgumentParser(prog="thriftgate replay", description=__doc__)
+    parser.add_argument("--tasks", type=Path, help="your own task file (default: 30 built in)")
     parser.add_argument("--repeats", type=int, default=3, help="times to run each task")
     parser.add_argument("--setups", nargs="+", choices=SETUPS, default=list(SETUPS))
     parser.add_argument("--only", help="run only tasks whose id starts with this, such as json")
@@ -187,14 +188,18 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main() -> int:
-    args = build_parser().parse_args()
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
     settings = Settings()
     key = os.environ.get("THRIFTGATE_KEY")
     if not key:
         print("Set THRIFTGATE_KEY first. The README shows how to create a key.")
         return 1
-    tasks = [t for t in load_tasks(args.tasks) if t.id.startswith(args.only or "")]
+    tasks = [
+        t
+        for t in load_tasks(args.tasks or data_path("tasks/tasks.json"))
+        if t.id.startswith(args.only or "")
+    ]
     setups = list(dict.fromkeys(args.setups))
     if not tasks or args.repeats < 1 or args.pause < 0:
         print("Nothing to run. Check --only, --repeats and --pause.")
@@ -249,7 +254,8 @@ def main() -> int:
         "Date": started.strftime("%Y-%m-%d %H:%M UTC"),
         "Computer": f"{platform.system()} {platform.machine()}, {os.cpu_count()} CPU cores",
         "Models": ", ".join(sorted({name for r in results for name in r.models})),
-        "Tasks": f"{len(tasks)} from {args.tasks}, each run {args.repeats} time(s) per setup",
+        "Tasks": f"{len(tasks)} from {args.tasks or 'the built-in set'}",
+        "Repeats": f"each task run {args.repeats} time(s) per setup",
     }
     if most:
         facts["Hosted prices"] = (

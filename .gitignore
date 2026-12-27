@@ -12,3 +12,4 @@ __pycache__/
 
 # Replay answers can hold private text
 reports/*/results.jsonl
+dist/
