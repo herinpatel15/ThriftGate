@@ -4,14 +4,14 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from test_app import FakeBackend, FakeCodeRunner, MemoryStore
+from test_app import AUTH, FakeBackend, FakeCodeRunner, MemoryStore
 
 from thriftgate.app import create_app
 from thriftgate.backends import BackendError
 from thriftgate.checks.types import CheckUnavailable
 from thriftgate.config import Settings
-from thriftgate.router import Prices
-from thriftgate.schemas import Usage
+from thriftgate.router import Prices, Router
+from thriftgate.schemas import ChatRequest, Usage
 
 JSON_TASK = {"type": "json"}
 BAD, GOOD = "not json", '{"ok": true}'
@@ -20,10 +20,10 @@ BAD, GOOD = "not json", '{"ok": true}'
 class Gateway:
     """A gateway with two fake models. The big one costs money, on paper."""
 
-    def __init__(self, local_text=BAD, hosted_text=GOOD):
+    def __init__(self, local_text=BAD, hosted_text=GOOD, budget="1"):
         self.local = FakeBackend("small", local_text)
         self.hosted = FakeBackend("big", hosted_text)
-        self.store = MemoryStore()
+        self.store = MemoryStore(budget)
         self.runner = FakeCodeRunner()
         settings = Settings(
             _env_file=None,
@@ -41,7 +41,7 @@ class Gateway:
             "task": task,
             **extra,
         }
-        with TestClient(self.app) as client:
+        with TestClient(self.app, headers=AUTH) as client:
             return client.post("/v1/chat/completions", json=body)
 
     @property
@@ -131,6 +131,9 @@ def test_a_failed_hosted_call_has_unknown_cost_not_zero():
     gateway.hosted.error = BackendError("The hosted model took too long", status_code=504)
     assert gateway.ask().status_code == 504
     assert gateway.store.attempts[1][1].cost_usd is None
+    # It may have been billed, so the budget pays the highest possible cost.
+    assert gateway.store.spent > 0
+    assert gateway.store.held == 0
 
 
 def test_no_log_means_no_model_call():
@@ -151,3 +154,73 @@ def test_price_calculation_by_hand():
     # 1,000 tokens in at $2 and 500 out at $10 per million: 0.002 + 0.005 dollars.
     usage = Usage(prompt_tokens=1000, completion_tokens=500, total_tokens=1500)
     assert Prices(Decimal(2), Decimal(10)).cost(usage) == Decimal("0.007")
+
+
+def test_the_hold_covers_a_dense_prompt():
+    prices = Prices(Decimal(1_000_000), Decimal(0))  # one dollar per token in
+    body = ChatRequest(model="hosted", messages=[{"role": "user", "content": "\u0939\u093f"}])
+    assert prices.highest_cost(body) == 6 + 16  # 6 bytes of Hindi text, plus the markers
+
+
+def test_spending_is_the_real_cost_and_the_hold_is_released():
+    gateway = Gateway()
+    gateway.ask()
+    assert gateway.store.spent == Decimal("0.000032")  # 2 tokens at $1 and 3 at $10 per million
+    assert gateway.store.held == 0
+
+
+@pytest.mark.parametrize("model", ["auto", "local", "hosted"])
+def test_a_spent_key_is_stopped_before_any_model_call(model):
+    gateway = Gateway(budget="0.01")
+    gateway.store.spent = Decimal("0.01")
+    response = gateway.ask(model=model)
+    assert response.status_code == 402
+    assert gateway.calls == (0, 0)
+
+
+def test_too_little_budget_returns_the_local_answer():
+    gateway = Gateway(budget="0.0001")  # 512 tokens out could cost $0.00512
+    response = gateway.ask()
+    info = response.json()["thriftgate"]
+    assert response.status_code == 200
+    assert gateway.calls == (1, 0)
+    assert (info["over_budget"], info["escalated"], info["route"]) == (True, False, "local")
+
+
+def test_too_little_budget_refuses_a_hosted_request():
+    gateway = Gateway(budget="0.0001")
+    assert gateway.ask(model="hosted").status_code == 402
+    assert gateway.calls == (0, 0)
+    assert gateway.store.outcomes == ["error"]
+
+
+def test_a_smaller_answer_limit_fits_a_smaller_budget():
+    gateway = Gateway(budget="0.0001")
+    assert gateway.ask(max_tokens=3).json()["thriftgate"]["escalated"] is True
+
+
+def test_a_call_the_provider_refused_is_free():
+    gateway = Gateway()
+    gateway.hosted.error = BackendError("The hosted model returned HTTP 401", maybe_billed=False)
+    assert gateway.ask().status_code == 502
+    assert (gateway.store.spent, gateway.store.held) == (0, 0)
+
+
+def test_an_answer_without_token_counts_is_charged_at_the_highest_cost():
+    gateway = Gateway()
+    gateway.hosted.usage = None
+    gateway.ask()
+    attempt = gateway.store.attempts[1][1]
+    assert attempt.cost_usd is None
+    assert gateway.store.spent == attempt.charged_usd > Decimal("0.005")
+
+
+def test_a_real_hosted_model_without_prices_is_refused():
+    backends = {"local": FakeBackend(), "hosted": FakeBackend()}
+    with pytest.raises(ValueError, match="needs prices"):
+        Router(
+            backends=backends,
+            code_runner=FakeCodeRunner(),
+            store=MemoryStore(),
+            hosted_prices=None,
+        )

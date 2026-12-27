@@ -54,12 +54,13 @@ class Attempt(BaseModel):
     latency_ms: float
     usage: Usage | None = None
     cost_usd: Decimal | None = None  # None means unknown
+    charged_usd: Decimal = Decimal(0)  # what this try took from the budget
     check: CheckReport | None = None  # None means not checked
     error: str | None = None
 
-    @field_serializer("cost_usd", when_used="json-unless-none")
-    def cost_as_number(self, cost: Decimal) -> float:
-        return float(cost)
+    @field_serializer("cost_usd", "charged_usd", when_used="json-unless-none")
+    def money_as_number(self, amount: Decimal) -> float:
+        return float(amount)
 
 
 class GatewayInfo(BaseModel):
@@ -68,6 +69,7 @@ class GatewayInfo(BaseModel):
     route: Route  # the model that wrote the returned answer
     escalated: bool
     kept_private: bool  # the check failed, but the private marker stopped the hosted model
+    over_budget: bool  # the check failed, but too little budget was left for the hosted model
     check: CheckReport | None  # the result for the returned answer
     total_ms: float
     cost_usd: float | None  # all tries together, or None when any part is unknown

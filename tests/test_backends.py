@@ -76,15 +76,29 @@ def test_upstream_error_does_not_leak_the_prompt():
 
 
 @pytest.mark.parametrize(
-    ("failure", "status"), [(httpx.ReadTimeout, 504), (httpx.ConnectError, 502)]
+    ("failure", "status", "maybe_billed"),
+    [
+        (httpx.ReadTimeout, 504, True),
+        (httpx.ReadError, 502, True),
+        (httpx.ConnectError, 502, False),
+        (httpx.ConnectTimeout, 502, False),
+    ],
 )
-def test_network_failures_become_backend_errors(failure, status):
+def test_network_failures_become_backend_errors(failure, status, maybe_billed):
     def handler(request):
         raise failure("boom", request=request)
 
     with pytest.raises(BackendError) as error:
         ask(handler)
     assert error.value.status_code == status
+    assert error.value.maybe_billed is maybe_billed
+
+
+@pytest.mark.parametrize(("status", "maybe_billed"), [(401, False), (429, False), (500, True)])
+def test_only_server_errors_may_have_been_billed(status, maybe_billed):
+    with pytest.raises(BackendError) as error:
+        ask(lambda _: httpx.Response(status))
+    assert error.value.maybe_billed is maybe_billed
 
 
 @pytest.mark.parametrize(

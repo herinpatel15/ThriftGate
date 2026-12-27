@@ -3,6 +3,7 @@
 This is a quick demo, not a measurement. Five answers say nothing about a pass rate.
 """
 
+import os
 import sys
 
 import httpx
@@ -55,6 +56,11 @@ EXAMPLES = [
 
 
 def main() -> int:
+    key = os.environ.get("THRIFTGATE_KEY")
+    if not key:
+        print("Set THRIFTGATE_KEY first. The README shows how to create a key.")
+        return 1
+    headers = {"Authorization": f"Bearer {key}"}
     for title, prompt, task in EXAMPLES:
         body = {
             "model": "local",
@@ -64,7 +70,7 @@ def main() -> int:
         }
         print(f"\n{title}")
         try:
-            response = httpx.post(URL, json=body, timeout=180)
+            response = httpx.post(URL, json=body, headers=headers, timeout=180)
         except httpx.RequestError:
             print("  Cannot reach the gateway. Is it running on port 8000?")
             return 1

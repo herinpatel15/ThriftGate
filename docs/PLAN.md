@@ -33,7 +33,7 @@ Every attempt is saved in Postgres: tokens, time, cost, pass or fail.
 
 ## Folders
 
-Files marked with a number arrive in that milestone. Milestones 1 to 3 are built.
+Files marked with a number arrive in that milestone. Milestones 1 to 4 are built.
 
 ```
 thriftgate/
@@ -47,8 +47,8 @@ thriftgate/
     app.py                  the API
     checks/                 json, quote and code checks
     router.py               try, check, escalate
-    store.py, schema.sql    Postgres log
-    budgets.py         (4)  spending limit per key
+    store.py, schema.sql    Postgres log and budgets
+    keys.py                 make keys and set their budgets
     replay.py          (5)  runs the fixed tasks
   tasks/               (5)  the fixed set of tasks
   compose.yaml              runs Postgres
@@ -83,6 +83,12 @@ thriftgate/
    The price is that the gateway needs Postgres to run.
 11. **Private is checked twice.** Once when the request arrives and again just before a hosted
    call. The local address must also be this machine, or the gateway will not start.
-12. **Report quality as well as cost.** In the WorkX summary in the project brief, cloud tokens
+12. **Hold the highest possible cost before a paid call.** If we only checked the budget first
+   and paid later, two requests at the same moment could both spend the last dollar. One
+   Postgres statement checks and holds the money together. The price is that a request can be
+   stopped a little before the budget is fully used.
+13. **When the cost is unknown, assume the worst.** A budget that is a little too strict is
+   better than one that can be passed.
+14. **Report quality as well as cost.** In the WorkX summary in the project brief, cloud tokens
    fell 42.61% but the mean score fell from 95.53 to 86.44. A saving without the quality number
    hides the trade.

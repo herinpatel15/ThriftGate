@@ -3,10 +3,12 @@
 import time
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from typing import Annotated
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from thriftgate.backends import (
     Backend,
@@ -17,7 +19,7 @@ from thriftgate.backends import (
 from thriftgate.checks.code_check import CodeRunner, DockerCodeRunner
 from thriftgate.checks.types import CheckUnavailable
 from thriftgate.config import Settings
-from thriftgate.router import Prices, PrivateRequestError, RoutedAnswer, Router
+from thriftgate.router import BudgetError, Prices, PrivateRequestError, RoutedAnswer, Router
 from thriftgate.schemas import (
     ChatRequest,
     ChatResponse,
@@ -26,7 +28,27 @@ from thriftgate.schemas import (
     Message,
     Route,
 )
-from thriftgate.store import PostgresStore, Store, StoreUnavailable
+from thriftgate.store import ApiKey, PostgresStore, Store, StoreUnavailable
+
+
+class InvalidKeyError(Exception):
+    def __init__(self) -> None:
+        super().__init__("Send a valid ThriftGate key: Authorization: Bearer tg-...")
+
+
+bearer = HTTPBearer(auto_error=False, description="A ThriftGate key that starts with tg-")
+
+
+async def require_key(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> ApiKey:
+    key = None
+    if credentials:
+        key = await request.app.state.store.find_key(credentials.credentials)
+    if key is None:
+        raise InvalidKeyError
+    return key
 
 
 def build_backends(
@@ -75,6 +97,7 @@ def build_response(body: ChatRequest, answer: RoutedAnswer) -> ChatResponse:
             route=final.route,
             escalated=len(answer.attempts) > 1,
             kept_private=answer.kept_private,
+            over_budget=answer.over_budget,
             check=final.check,
             total_ms=answer.total_ms,
             cost_usd=None if None in costs else float(sum(costs)),
@@ -98,6 +121,7 @@ def create_app(
         postgres = None if store else PostgresStore(settings.database_url.get_secret_value())
         if postgres:
             await postgres.open()
+            await postgres.charge_leftover_holds()
         try:
             async with (
                 # trust_env=False: a proxy setting must not carry local requests elsewhere.
@@ -123,7 +147,7 @@ def create_app(
             if postgres:
                 await postgres.close()
 
-    app = FastAPI(title="ThriftGate", version="0.3.0", lifespan=lifespan)
+    app = FastAPI(title="ThriftGate", version="0.4.0", lifespan=lifespan)
 
     def error_response(status_code: int, error_type: str, exc: Exception) -> JSONResponse:
         return JSONResponse(
@@ -145,6 +169,16 @@ def create_app(
     @app.exception_handler(PrivateRequestError)
     async def private_request(_: Request, exc: PrivateRequestError) -> JSONResponse:
         return error_response(403, "private_request", exc)
+
+    @app.exception_handler(BudgetError)
+    async def over_budget(_: Request, exc: BudgetError) -> JSONResponse:
+        return error_response(402, "over_budget", exc)
+
+    @app.exception_handler(InvalidKeyError)
+    async def invalid_key(_: Request, exc: InvalidKeyError) -> JSONResponse:
+        response = error_response(401, "invalid_key", exc)
+        response.headers["WWW-Authenticate"] = "Bearer"
+        return response
 
     @app.get("/healthz")
     async def healthz(request: Request) -> dict[str, object]:
@@ -169,8 +203,10 @@ def create_app(
         }
 
     @app.post("/v1/chat/completions")
-    async def chat(body: ChatRequest, request: Request) -> ChatResponse:
+    async def chat(
+        body: ChatRequest, request: Request, key: Annotated[ApiKey, Depends(require_key)]
+    ) -> ChatResponse:
         router: Router = request.app.state.router
-        return build_response(body, await router.handle(body))
+        return build_response(body, await router.handle(body, key))
 
     return app

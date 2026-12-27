@@ -1,5 +1,8 @@
 """API tests with fake models: no model server, no key, no cost."""
 
+from decimal import Decimal
+from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -8,7 +11,10 @@ from thriftgate.backends import BackendError, Completion, SimulatedBackend
 from thriftgate.checks.types import CheckUnavailable, Verdict
 from thriftgate.config import Settings
 from thriftgate.schemas import Usage
-from thriftgate.store import StoreUnavailable
+from thriftgate.store import ApiKey, StoreUnavailable
+
+KEY = "tg-test"
+AUTH = {"Authorization": f"Bearer {KEY}"}
 
 
 class FakeBackend:
@@ -17,6 +23,7 @@ class FakeBackend:
     def __init__(self, model="fake-small", text=None):
         self.model = model
         self.text = text
+        self.usage = Usage(prompt_tokens=2, completion_tokens=3, total_tokens=5)
         self.error = None
         self.calls = 0
 
@@ -27,7 +34,7 @@ class FakeBackend:
         return Completion(
             text=self.text or f"echo: {messages[-1].content}",
             finish_reason="stop",
-            usage=Usage(prompt_tokens=2, completion_tokens=3, total_tokens=5),
+            usage=self.usage,
         )
 
     async def is_up(self):
@@ -44,9 +51,10 @@ class FakeCodeRunner:
 
 
 class MemoryStore:
-    """Keeps the log in lists, so tests can look at what would be written."""
+    """Keeps the log and one key in memory, so tests can look at what would be written."""
 
-    def __init__(self):
+    def __init__(self, budget="1"):
+        self.budget, self.spent, self.held = Decimal(budget), Decimal(0), Decimal(0)
         self.requests, self.attempts, self.outcomes = [], [], []
         self.fail_on = None
 
@@ -54,12 +62,25 @@ class MemoryStore:
         if self.fail_on == step:
             raise StoreUnavailable
 
-    async def start_request(self, request_id, body):
+    async def find_key(self, raw_key):
+        if raw_key != KEY:
+            return None
+        return ApiKey(uuid4(), "test", self.budget, self.spent, self.held, False)
+
+    async def hold(self, key_id, amount):
+        if self.spent + self.held + amount > self.budget:
+            return False
+        self.held += amount
+        return True
+
+    async def start_request(self, request_id, key_id, body):
         self._maybe_fail("start")
         self.requests.append(body)
 
-    async def add_attempt(self, request_id, number, attempt):
+    async def add_attempt(self, request_id, number, attempt, key_id, held):
         self._maybe_fail("attempt")
+        self.held -= held
+        self.spent += attempt.charged_usd
         self.attempts.append((number, attempt))
 
     async def finish_request(self, request_id, outcome, total_ms):
@@ -92,7 +113,7 @@ def client(local, code_runner, store):
         code_runner,
         store,
     )
-    with TestClient(app) as test_client:
+    with TestClient(app, headers=AUTH) as test_client:
         yield test_client
 
 
@@ -201,4 +222,15 @@ def test_a_check_that_cannot_run_is_an_error_not_a_failed_check(client, code_run
 )
 def test_bad_tasks_never_reach_a_model(client, local, task):
     assert chat(client, task=task).status_code == 422
+    assert local.calls == 0
+
+
+@pytest.mark.parametrize("header", [None, "Bearer tg-wrong", "Bearer ", KEY])
+def test_a_missing_or_wrong_key_is_refused(client, local, header):
+    del client.headers["Authorization"]
+    if header:
+        client.headers["Authorization"] = header
+    response = chat(client)
+    assert response.status_code == 401
+    assert response.json()["error"]["type"] == "invalid_key"
     assert local.calls == 0

@@ -5,6 +5,7 @@ model fails on purpose. With the simulated hosted model the second try fails too
 because its answer is a fixed sentence and not JSON.
 """
 
+import os
 import sys
 
 import httpx
@@ -23,6 +24,11 @@ EXAMPLES = [
 
 
 def main() -> int:
+    key = os.environ.get("THRIFTGATE_KEY")
+    if not key:
+        print("Set THRIFTGATE_KEY first. The README shows how to create a key.")
+        return 1
+    headers = {"Authorization": f"Bearer {key}"}
     for title, options, prompt in EXAMPLES:
         body = {
             **options,
@@ -32,7 +38,7 @@ def main() -> int:
         }
         print(f"\n{title}")
         try:
-            response = httpx.post(URL, json=body, timeout=300)
+            response = httpx.post(URL, json=body, headers=headers, timeout=300)
         except httpx.RequestError:
             print("  Cannot reach the gateway. Is it running on port 8000?")
             return 1

@@ -20,11 +20,15 @@ class Completion:
 
 
 class BackendError(Exception):
-    """A backend failed. The message is safe to show: no prompt text and no key."""
+    """A backend failed. The message is safe to show: no prompt text and no key.
 
-    def __init__(self, message: str, *, status_code: int = 502) -> None:
+    maybe_billed is False only when we are sure that the provider did no work.
+    """
+
+    def __init__(self, message: str, *, status_code: int = 502, maybe_billed: bool = True) -> None:
         super().__init__(message)
         self.status_code = status_code
+        self.maybe_billed = maybe_billed
 
 
 class Backend(Protocol):
@@ -75,14 +79,21 @@ class OpenAICompatibleBackend:
             response = await self._client.post(
                 f"{self._base_url}/chat/completions", json=body, headers=self._headers
             )
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            raise BackendError(
+                f"Cannot reach the {self.name} model. Is it running?", maybe_billed=False
+            ) from exc
         except httpx.TimeoutException as exc:
             raise BackendError(f"The {self.name} model took too long", status_code=504) from exc
         except httpx.RequestError as exc:
-            raise BackendError(f"Cannot reach the {self.name} model. Is it running?") from exc
+            raise BackendError(f"Lost the connection to the {self.name} model") from exc
 
         # Do not copy the upstream error body: it may repeat private prompt text.
         if response.status_code != 200:
-            raise BackendError(f"The {self.name} model returned HTTP {response.status_code}")
+            raise BackendError(
+                f"The {self.name} model returned HTTP {response.status_code}",
+                maybe_billed=response.status_code >= 500,
+            )
 
         try:
             data = response.json()
