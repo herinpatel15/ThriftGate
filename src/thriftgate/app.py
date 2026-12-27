@@ -147,7 +147,7 @@ def create_app(
             if postgres:
                 await postgres.close()
 
-    app = FastAPI(title="ThriftGate", version="0.4.0", lifespan=lifespan)
+    app = FastAPI(title="ThriftGate", version="0.5.0", lifespan=lifespan)
 
     def error_response(status_code: int, error_type: str, exc: Exception) -> JSONResponse:
         return JSONResponse(
@@ -156,7 +156,16 @@ def create_app(
 
     @app.exception_handler(BackendError)
     async def backend_error(_: Request, exc: BackendError) -> JSONResponse:
-        return error_response(exc.status_code, "backend_error", exc)
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "error": {
+                    "message": str(exc),
+                    "type": "backend_error",
+                    "maybe_billed": exc.maybe_billed,
+                }
+            },
+        )
 
     @app.exception_handler(CheckUnavailable)
     async def check_unavailable(_: Request, exc: CheckUnavailable) -> JSONResponse:

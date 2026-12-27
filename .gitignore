@@ -9,3 +9,6 @@ __pycache__/
 .ruff_cache/
 *.gguf
 .DS_Store
+
+# Replay answers can hold private text
+reports/*/results.jsonl

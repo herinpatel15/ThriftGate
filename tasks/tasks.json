@@ -1,0 +1,705 @@
+[
+  {
+    "id": "json-01-contact",
+    "prompt": "Hi, this is Meera Shah from Lotus Print. My extension is 412.\n\nExtract the person's full name, the company and the extension as a whole number. Reply with one JSON object with the keys name, company, extension. Only JSON, no ``` marks.",
+    "max_tokens": 200,
+    "check": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "extension": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "company",
+          "extension"
+        ]
+      }
+    },
+    "grade": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "const": "Meera Shah"
+          },
+          "company": {
+            "const": "Lotus Print"
+          },
+          "extension": {
+            "const": 412
+          }
+        },
+        "required": [
+          "name",
+          "company",
+          "extension"
+        ]
+      }
+    },
+    "reference": "{\"name\": \"Meera Shah\", \"company\": \"Lotus Print\", \"extension\": 412}"
+  },
+  {
+    "id": "json-02-order",
+    "prompt": "Order 8841: 3 blue mugs at $7 each and 2 plates at $11 each.\n\nGive the order number, the total number of items and the total price in dollars, as whole numbers. Reply with one JSON object with the keys order, items, total. Only JSON, no ``` marks.",
+    "max_tokens": 200,
+    "check": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "order",
+          "items",
+          "total"
+        ]
+      }
+    },
+    "grade": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "const": 8841
+          },
+          "items": {
+            "const": 5
+          },
+          "total": {
+            "const": 43
+          }
+        },
+        "required": [
+          "order",
+          "items",
+          "total"
+        ]
+      }
+    },
+    "reference": "{\"order\": 8841, \"items\": 5, \"total\": 43}"
+  },
+  {
+    "id": "json-03-correction",
+    "prompt": "The meeting is on Tuesday at 15:00. Correction: the room was taken, so it is now Thursday at 10:30.\n\nGive the final day and the final time as HH:MM. Reply with one JSON object with the keys day, time. Only JSON, no ``` marks.",
+    "max_tokens": 200,
+    "check": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "time"
+        ]
+      }
+    },
+    "grade": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "const": "Thursday"
+          },
+          "time": {
+            "const": "10:30"
+          }
+        },
+        "required": [
+          "day",
+          "time"
+        ]
+      }
+    },
+    "reference": "{\"day\": \"Thursday\", \"time\": \"10:30\"}"
+  },
+  {
+    "id": "json-04-flags",
+    "prompt": "The hotel has free parking and a pool. Breakfast is not included. Pets are not allowed.\n\nSay if each of these is offered, as true or false. Reply with one JSON object with the keys parking, pool, breakfast, pets. Only JSON, no ``` marks.",
+    "max_tokens": 200,
+    "check": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "parking": {
+            "type": "boolean"
+          },
+          "pool": {
+            "type": "boolean"
+          },
+          "breakfast": {
+            "type": "boolean"
+          },
+          "pets": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "parking",
+          "pool",
+          "breakfast",
+          "pets"
+        ]
+      }
+    },
+    "grade": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "parking": {
+            "const": true
+          },
+          "pool": {
+            "const": true
+          },
+          "breakfast": {
+            "const": false
+          },
+          "pets": {
+            "const": false
+          }
+        },
+        "required": [
+          "parking",
+          "pool",
+          "breakfast",
+          "pets"
+        ]
+      }
+    },
+    "reference": "{\"parking\": true, \"pool\": true, \"breakfast\": false, \"pets\": false}"
+  },
+  {
+    "id": "json-05-list",
+    "prompt": "Packing list: tent, rope, torch. We already have the rope, so do not buy it.\n\nList the things we still need to buy, in the same order. Reply with one JSON object with the keys buy. Only JSON, no ``` marks.",
+    "max_tokens": 200,
+    "check": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "buy": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "buy"
+        ]
+      }
+    },
+    "grade": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "buy": {
+            "const": [
+              "tent",
+              "torch"
+            ]
+          }
+        },
+        "required": [
+          "buy"
+        ]
+      }
+    },
+    "reference": "{\"buy\": [\"tent\", \"torch\"]}"
+  },
+  {
+    "id": "json-06-duration",
+    "prompt": "The train leaves at 09:50 and arrives at 13:15 on the same day.\n\nGive the length of the trip in minutes as a whole number. Reply with one JSON object with the keys minutes. Only JSON, no ``` marks.",
+    "max_tokens": 200,
+    "check": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "minutes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "minutes"
+        ]
+      }
+    },
+    "grade": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "minutes": {
+            "const": 205
+          }
+        },
+        "required": [
+          "minutes"
+        ]
+      }
+    },
+    "reference": "{\"minutes\": 205}"
+  },
+  {
+    "id": "json-07-discount",
+    "prompt": "A jacket costs $80. It has 25% off. After the discount, shipping adds $6.\n\nGive the final price in dollars as a whole number. Reply with one JSON object with the keys price. Only JSON, no ``` marks.",
+    "max_tokens": 200,
+    "check": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "price": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "price"
+        ]
+      }
+    },
+    "grade": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "price": {
+            "const": 66
+          }
+        },
+        "required": [
+          "price"
+        ]
+      }
+    },
+    "reference": "{\"price\": 66}"
+  },
+  {
+    "id": "json-08-count",
+    "prompt": "Votes: Asha, Ravi, Asha, Noor, Ravi, Asha, Noor, Asha.\n\nGive the winner's name, the winner's votes and the total number of votes. Reply with one JSON object with the keys winner, votes, total. Only JSON, no ``` marks.",
+    "max_tokens": 200,
+    "check": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "winner": {
+            "type": "string"
+          },
+          "votes": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "winner",
+          "votes",
+          "total"
+        ]
+      }
+    },
+    "grade": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "winner": {
+            "const": "Asha"
+          },
+          "votes": {
+            "const": 4
+          },
+          "total": {
+            "const": 8
+          }
+        },
+        "required": [
+          "winner",
+          "votes",
+          "total"
+        ]
+      }
+    },
+    "reference": "{\"winner\": \"Asha\", \"votes\": 4, \"total\": 8}"
+  },
+  {
+    "id": "json-09-date",
+    "prompt": "The invoice was sent on 28 February 2027. It must be paid within 5 days, so 1 day after sending is day 1.\n\nGive the last day to pay in the form YYYY-MM-DD. Reply with one JSON object with the keys due. Only JSON, no ``` marks.",
+    "max_tokens": 200,
+    "check": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "due": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "due"
+        ]
+      }
+    },
+    "grade": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "due": {
+            "const": "2027-03-05"
+          }
+        },
+        "required": [
+          "due"
+        ]
+      }
+    },
+    "reference": "{\"due\": \"2027-03-05\"}"
+  },
+  {
+    "id": "json-10-stock",
+    "prompt": "We had 120 boxes. We sold 45 on Monday and 38 on Tuesday. On Wednesday 20 came back and 60 new ones arrived.\n\nGive the number of boxes we have now as a whole number. Reply with one JSON object with the keys boxes. Only JSON, no ``` marks.",
+    "max_tokens": 200,
+    "check": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "boxes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "boxes"
+        ]
+      }
+    },
+    "grade": {
+      "type": "json",
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "boxes": {
+            "const": 117
+          }
+        },
+        "required": [
+          "boxes"
+        ]
+      }
+    },
+    "reference": "{\"boxes\": 117}"
+  },
+  {
+    "id": "quote-01-price",
+    "prompt": "Text: The museum opens at ten every day except Monday. On Mondays the whole building is closed. Adult tickets cost twelve euros. Students pay seven euros if they show a card. Children under six enter for free. Large bags must be left in the lockers. The lockers need a one euro coin, which you get back. Photos are allowed, but flash is not. The cafe on the second floor closes at four. The last entry is forty minutes before closing.\n\nQuestion: How much does a student ticket cost?\nReply with the one sentence from the text that answers the question. Copy it exactly and write nothing else.",
+    "max_tokens": 100,
+    "check": {
+      "type": "quote",
+      "source": "The museum opens at ten every day except Monday. On Mondays the whole building is closed. Adult tickets cost twelve euros. Students pay seven euros if they show a card. Children under six enter for free. Large bags must be left in the lockers. The lockers need a one euro coin, which you get back. Photos are allowed, but flash is not. The cafe on the second floor closes at four. The last entry is forty minutes before closing."
+    },
+    "grade": {
+      "type": "quote",
+      "source": "Students pay seven euros if they show a card."
+    },
+    "reference": "Students pay seven euros if they show a card."
+  },
+  {
+    "id": "quote-02-closed",
+    "prompt": "Text: The museum opens at ten every day except Monday. On Mondays the whole building is closed. Adult tickets cost twelve euros. Students pay seven euros if they show a card. Children under six enter for free. Large bags must be left in the lockers. The lockers need a one euro coin, which you get back. Photos are allowed, but flash is not. The cafe on the second floor closes at four. The last entry is forty minutes before closing.\n\nQuestion: On which day is the whole building closed?\nReply with the one sentence from the text that answers the question. Copy it exactly and write nothing else.",
+    "max_tokens": 100,
+    "check": {
+      "type": "quote",
+      "source": "The museum opens at ten every day except Monday. On Mondays the whole building is closed. Adult tickets cost twelve euros. Students pay seven euros if they show a card. Children under six enter for free. Large bags must be left in the lockers. The lockers need a one euro coin, which you get back. Photos are allowed, but flash is not. The cafe on the second floor closes at four. The last entry is forty minutes before closing."
+    },
+    "grade": {
+      "type": "quote",
+      "source": "On Mondays the whole building is closed."
+    },
+    "reference": "On Mondays the whole building is closed."
+  },
+  {
+    "id": "quote-03-coin",
+    "prompt": "Text: The museum opens at ten every day except Monday. On Mondays the whole building is closed. Adult tickets cost twelve euros. Students pay seven euros if they show a card. Children under six enter for free. Large bags must be left in the lockers. The lockers need a one euro coin, which you get back. Photos are allowed, but flash is not. The cafe on the second floor closes at four. The last entry is forty minutes before closing.\n\nQuestion: Do I lose the money I put in the locker?\nReply with the one sentence from the text that answers the question. Copy it exactly and write nothing else.",
+    "max_tokens": 100,
+    "check": {
+      "type": "quote",
+      "source": "The museum opens at ten every day except Monday. On Mondays the whole building is closed. Adult tickets cost twelve euros. Students pay seven euros if they show a card. Children under six enter for free. Large bags must be left in the lockers. The lockers need a one euro coin, which you get back. Photos are allowed, but flash is not. The cafe on the second floor closes at four. The last entry is forty minutes before closing."
+    },
+    "grade": {
+      "type": "quote",
+      "source": "The lockers need a one euro coin, which you get back."
+    },
+    "reference": "The lockers need a one euro coin, which you get back."
+  },
+  {
+    "id": "quote-04-late",
+    "prompt": "Text: The museum opens at ten every day except Monday. On Mondays the whole building is closed. Adult tickets cost twelve euros. Students pay seven euros if they show a card. Children under six enter for free. Large bags must be left in the lockers. The lockers need a one euro coin, which you get back. Photos are allowed, but flash is not. The cafe on the second floor closes at four. The last entry is forty minutes before closing.\n\nQuestion: How long before closing can I still go in?\nReply with the one sentence from the text that answers the question. Copy it exactly and write nothing else.",
+    "max_tokens": 100,
+    "check": {
+      "type": "quote",
+      "source": "The museum opens at ten every day except Monday. On Mondays the whole building is closed. Adult tickets cost twelve euros. Students pay seven euros if they show a card. Children under six enter for free. Large bags must be left in the lockers. The lockers need a one euro coin, which you get back. Photos are allowed, but flash is not. The cafe on the second floor closes at four. The last entry is forty minutes before closing."
+    },
+    "grade": {
+      "type": "quote",
+      "source": "The last entry is forty minutes before closing."
+    },
+    "reference": "The last entry is forty minutes before closing."
+  },
+  {
+    "id": "quote-05-export",
+    "prompt": "Text: Version 4 of the app was released in May. It removed the old export button. Many users asked for the button to return. Version 4.1 brought export back under the File menu. It also fixed a crash on older phones. The crash happened when the battery saver was on. Dark mode is planned but has no date yet. The team does not plan a desktop version. Bug reports should be sent through the help page. Reports sent by email are no longer read.\n\nQuestion: Where can I find the export function now?\nReply with the one sentence from the text that answers the question. Copy it exactly and write nothing else.",
+    "max_tokens": 100,
+    "check": {
+      "type": "quote",
+      "source": "Version 4 of the app was released in May. It removed the old export button. Many users asked for the button to return. Version 4.1 brought export back under the File menu. It also fixed a crash on older phones. The crash happened when the battery saver was on. Dark mode is planned but has no date yet. The team does not plan a desktop version. Bug reports should be sent through the help page. Reports sent by email are no longer read."
+    },
+    "grade": {
+      "type": "quote",
+      "source": "Version 4.1 brought export back under the File menu."
+    },
+    "reference": "Version 4.1 brought export back under the File menu."
+  },
+  {
+    "id": "quote-06-cause",
+    "prompt": "Text: Version 4 of the app was released in May. It removed the old export button. Many users asked for the button to return. Version 4.1 brought export back under the File menu. It also fixed a crash on older phones. The crash happened when the battery saver was on. Dark mode is planned but has no date yet. The team does not plan a desktop version. Bug reports should be sent through the help page. Reports sent by email are no longer read.\n\nQuestion: Which phone setting made the crash happen?\nReply with the one sentence from the text that answers the question. Copy it exactly and write nothing else.",
+    "max_tokens": 100,
+    "check": {
+      "type": "quote",
+      "source": "Version 4 of the app was released in May. It removed the old export button. Many users asked for the button to return. Version 4.1 brought export back under the File menu. It also fixed a crash on older phones. The crash happened when the battery saver was on. Dark mode is planned but has no date yet. The team does not plan a desktop version. Bug reports should be sent through the help page. Reports sent by email are no longer read."
+    },
+    "grade": {
+      "type": "quote",
+      "source": "The crash happened when the battery saver was on."
+    },
+    "reference": "The crash happened when the battery saver was on."
+  },
+  {
+    "id": "quote-07-email",
+    "prompt": "Text: Version 4 of the app was released in May. It removed the old export button. Many users asked for the button to return. Version 4.1 brought export back under the File menu. It also fixed a crash on older phones. The crash happened when the battery saver was on. Dark mode is planned but has no date yet. The team does not plan a desktop version. Bug reports should be sent through the help page. Reports sent by email are no longer read.\n\nQuestion: What happens to a bug report that I send by email?\nReply with the one sentence from the text that answers the question. Copy it exactly and write nothing else.",
+    "max_tokens": 100,
+    "check": {
+      "type": "quote",
+      "source": "Version 4 of the app was released in May. It removed the old export button. Many users asked for the button to return. Version 4.1 brought export back under the File menu. It also fixed a crash on older phones. The crash happened when the battery saver was on. Dark mode is planned but has no date yet. The team does not plan a desktop version. Bug reports should be sent through the help page. Reports sent by email are no longer read."
+    },
+    "grade": {
+      "type": "quote",
+      "source": "Reports sent by email are no longer read."
+    },
+    "reference": "Reports sent by email are no longer read."
+  },
+  {
+    "id": "quote-08-open",
+    "prompt": "Text: The bridge was first planned in 1931. Work began four years later, but stopped during the war. It opened to traffic in 1952. The first design had two lanes. Two more lanes were added in 1978. A storm damaged the north tower in 1987. Repairs took eleven months. Since 2004 heavy trucks must use the tunnel instead. The bridge is painted every seven years. The current colour was chosen by a public vote.\n\nQuestion: When could cars first use the bridge?\nReply with the one sentence from the text that answers the question. Copy it exactly and write nothing else.",
+    "max_tokens": 100,
+    "check": {
+      "type": "quote",
+      "source": "The bridge was first planned in 1931. Work began four years later, but stopped during the war. It opened to traffic in 1952. The first design had two lanes. Two more lanes were added in 1978. A storm damaged the north tower in 1987. Repairs took eleven months. Since 2004 heavy trucks must use the tunnel instead. The bridge is painted every seven years. The current colour was chosen by a public vote."
+    },
+    "grade": {
+      "type": "quote",
+      "source": "It opened to traffic in 1952."
+    },
+    "reference": "It opened to traffic in 1952."
+  },
+  {
+    "id": "quote-09-lanes",
+    "prompt": "Text: The bridge was first planned in 1931. Work began four years later, but stopped during the war. It opened to traffic in 1952. The first design had two lanes. Two more lanes were added in 1978. A storm damaged the north tower in 1987. Repairs took eleven months. Since 2004 heavy trucks must use the tunnel instead. The bridge is painted every seven years. The current colour was chosen by a public vote.\n\nQuestion: When did the bridge get four lanes?\nReply with the one sentence from the text that answers the question. Copy it exactly and write nothing else.",
+    "max_tokens": 100,
+    "check": {
+      "type": "quote",
+      "source": "The bridge was first planned in 1931. Work began four years later, but stopped during the war. It opened to traffic in 1952. The first design had two lanes. Two more lanes were added in 1978. A storm damaged the north tower in 1987. Repairs took eleven months. Since 2004 heavy trucks must use the tunnel instead. The bridge is painted every seven years. The current colour was chosen by a public vote."
+    },
+    "grade": {
+      "type": "quote",
+      "source": "Two more lanes were added in 1978."
+    },
+    "reference": "Two more lanes were added in 1978."
+  },
+  {
+    "id": "quote-10-trucks",
+    "prompt": "Text: The bridge was first planned in 1931. Work began four years later, but stopped during the war. It opened to traffic in 1952. The first design had two lanes. Two more lanes were added in 1978. A storm damaged the north tower in 1987. Repairs took eleven months. Since 2004 heavy trucks must use the tunnel instead. The bridge is painted every seven years. The current colour was chosen by a public vote.\n\nQuestion: Which vehicles may not use the bridge today?\nReply with the one sentence from the text that answers the question. Copy it exactly and write nothing else.",
+    "max_tokens": 100,
+    "check": {
+      "type": "quote",
+      "source": "The bridge was first planned in 1931. Work began four years later, but stopped during the war. It opened to traffic in 1952. The first design had two lanes. Two more lanes were added in 1978. A storm damaged the north tower in 1987. Repairs took eleven months. Since 2004 heavy trucks must use the tunnel instead. The bridge is painted every seven years. The current colour was chosen by a public vote."
+    },
+    "grade": {
+      "type": "quote",
+      "source": "Since 2004 heavy trucks must use the tunnel instead."
+    },
+    "reference": "Since 2004 heavy trucks must use the tunnel instead."
+  },
+  {
+    "id": "code-01-vowels",
+    "prompt": "Write a Python function count_vowels(text) that returns how many letters are a, e, i, o or u, in upper or lower case. Use only the standard library. Reply with only the code.",
+    "max_tokens": 600,
+    "check": {
+      "type": "code",
+      "tests": "assert count_vowels('hello') == 2"
+    },
+    "grade": {
+      "type": "code",
+      "tests": "assert count_vowels('hello') == 2\nassert count_vowels('') == 0\nassert count_vowels('AEIOU xyz') == 5"
+    },
+    "reference": "def count_vowels(text):\n    return sum(c in 'aeiou' for c in text.lower())\n"
+  },
+  {
+    "id": "code-02-second",
+    "prompt": "Write a Python function second_largest(numbers) that returns the second largest different value, or None if there is none. Use only the standard library. Reply with only the code.",
+    "max_tokens": 600,
+    "check": {
+      "type": "code",
+      "tests": "assert second_largest([1, 5, 3]) == 3"
+    },
+    "grade": {
+      "type": "code",
+      "tests": "assert second_largest([1, 5, 3]) == 3\nassert second_largest([5, 5, 2]) == 2\nassert second_largest([4, 4]) is None\nassert second_largest([-3, -1, -2]) == -2"
+    },
+    "reference": "def second_largest(numbers):\n    values = sorted(set(numbers))\n    return values[-2] if len(values) > 1 else None\n"
+  },
+  {
+    "id": "code-03-brackets",
+    "prompt": "Write a Python function is_balanced(text) that returns True when every (, [ and { is closed in the right order. Ignore all other characters. Use only the standard library. Reply with only the code.",
+    "max_tokens": 600,
+    "check": {
+      "type": "code",
+      "tests": "assert is_balanced('([]{})') is True\nassert is_balanced('([)]') is False"
+    },
+    "grade": {
+      "type": "code",
+      "tests": "assert is_balanced('([]{})') is True\nassert is_balanced('([)]') is False\nassert is_balanced('') is True\nassert is_balanced('((') is False\nassert is_balanced(')') is False\nassert is_balanced('f(a[0]) + 1') is True"
+    },
+    "reference": "def is_balanced(text):\n    pairs = {')': '(', ']': '[', '}': '{'}\n    stack = []\n    for c in text:\n        if c in '([{':\n            stack.append(c)\n        elif c in pairs and (not stack or stack.pop() != pairs[c]):\n            return False\n    return not stack\n"
+  },
+  {
+    "id": "code-04-roman",
+    "prompt": "Write a Python function to_roman(n) that turns a whole number from 1 to 3999 into a Roman numeral. Use only the standard library. Reply with only the code.",
+    "max_tokens": 600,
+    "check": {
+      "type": "code",
+      "tests": "assert to_roman(4) == 'IV'\nassert to_roman(12) == 'XII'"
+    },
+    "grade": {
+      "type": "code",
+      "tests": "assert to_roman(4) == 'IV'\nassert to_roman(12) == 'XII'\nassert to_roman(1994) == 'MCMXCIV'\nassert to_roman(3999) == 'MMMCMXCIX'\nassert to_roman(400) == 'CD'"
+    },
+    "reference": "def to_roman(n):\n    table = [(1000, 'M'), (900, 'CM'), (500, 'D'), (400, 'CD'), (100, 'C'), (90, 'XC'),\n             (50, 'L'), (40, 'XL'), (10, 'X'), (9, 'IX'), (5, 'V'), (4, 'IV'), (1, 'I')]\n    out = ''\n    for value, letters in table:\n        while n >= value:\n            out += letters\n            n -= value\n    return out\n"
+  },
+  {
+    "id": "code-05-intervals",
+    "prompt": "Write a Python function merge_intervals(intervals) that takes a list of [start, end] lists in any order and returns a sorted list where overlapping or touching ones are merged. Use only the standard library. Reply with only the code.",
+    "max_tokens": 600,
+    "check": {
+      "type": "code",
+      "tests": "assert merge_intervals([[1, 3], [2, 6], [8, 10]]) == [[1, 6], [8, 10]]"
+    },
+    "grade": {
+      "type": "code",
+      "tests": "assert merge_intervals([[1, 3], [2, 6], [8, 10]]) == [[1, 6], [8, 10]]\nassert merge_intervals([]) == []\nassert merge_intervals([[4, 5], [1, 4]]) == [[1, 5]]\nassert merge_intervals([[1, 10], [2, 3]]) == [[1, 10]]"
+    },
+    "reference": "def merge_intervals(intervals):\n    out = []\n    for start, end in sorted(intervals):\n        if out and start <= out[-1][1]:\n            out[-1][1] = max(out[-1][1], end)\n        else:\n            out.append([start, end])\n    return out\n"
+  },
+  {
+    "id": "code-06-duration",
+    "prompt": "Write a Python function parse_duration(text) that turns text such as '1h30m', '45s' or '2h5s' into a number of seconds. Raise ValueError if the text is empty or not in this form. Use only the standard library. Reply with only the code.",
+    "max_tokens": 600,
+    "check": {
+      "type": "code",
+      "tests": "assert parse_duration('1h30m') == 5400\nassert parse_duration('45s') == 45"
+    },
+    "grade": {
+      "type": "code",
+      "tests": "assert parse_duration('1h30m') == 5400\nassert parse_duration('45s') == 45\nassert parse_duration('2h5s') == 7205\ndef fails(text):\n    try:\n        parse_duration(text)\n    except ValueError:\n        return True\n    return False\nassert fails('')\nassert fails('10')\nassert fails('5x')"
+    },
+    "reference": "import re\n\ndef parse_duration(text):\n    match = re.fullmatch(r'(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?', text)\n    if not text or not match:\n        raise ValueError(text)\n    h, m, s = (int(g or 0) for g in match.groups())\n    return h * 3600 + m * 60 + s\n"
+  },
+  {
+    "id": "code-07-runs",
+    "prompt": "Write a Python function encode_runs(text) that shortens repeated letters, so 'aaabcc' becomes 'a3b1c2'. Use only the standard library. Reply with only the code.",
+    "max_tokens": 600,
+    "check": {
+      "type": "code",
+      "tests": "assert encode_runs('aaabcc') == 'a3b1c2'"
+    },
+    "grade": {
+      "type": "code",
+      "tests": "assert encode_runs('aaabcc') == 'a3b1c2'\nassert encode_runs('') == ''\nassert encode_runs('zzzzzzzzzzzz') == 'z12'\nassert encode_runs('aba') == 'a1b1a1'"
+    },
+    "reference": "from itertools import groupby\n\ndef encode_runs(text):\n    return ''.join(f'{c}{len(list(g))}' for c, g in groupby(text))\n"
+  },
+  {
+    "id": "code-08-words",
+    "prompt": "Write a Python function top_words(text, n) that returns the n most common words as a list of (word, count) tuples. Use lower case, treat only letters a to z as part of a word, and sort words with the same count alphabetically. Use only the standard library. Reply with only the code.",
+    "max_tokens": 600,
+    "check": {
+      "type": "code",
+      "tests": "assert top_words('b a b', 2) == [('b', 2), ('a', 1)]"
+    },
+    "grade": {
+      "type": "code",
+      "tests": "assert top_words('b a b', 2) == [('b', 2), ('a', 1)]\nassert top_words('Dog, cat. dog! Cat', 1) == [('cat', 2)]\nassert top_words('', 3) == []"
+    },
+    "reference": "import re\nfrom collections import Counter\n\ndef top_words(text, n):\n    counts = Counter(re.findall('[a-z]+', text.lower()))\n    return sorted(counts.items(), key=lambda p: (-p[1], p[0]))[:n]\n"
+  },
+  {
+    "id": "code-09-csv",
+    "prompt": "Write a Python function split_line(line) that splits one CSV line at commas and returns a list of fields. A field may be inside double quotes. Commas inside quotes do not split, and \"\" inside quotes means one quote character. Use only the standard library. Reply with only the code.",
+    "max_tokens": 600,
+    "check": {
+      "type": "code",
+      "tests": "assert split_line('a,b,c') == ['a', 'b', 'c']\nassert split_line('a,\"b,c\"') == ['a', 'b,c']"
+    },
+    "grade": {
+      "type": "code",
+      "tests": "assert split_line('a,b,c') == ['a', 'b', 'c']\nassert split_line('a,\"b,c\"') == ['a', 'b,c']\nassert split_line('') == ['']\nassert split_line('\"say \"\"hi\"\"\",x') == ['say \"hi\"', 'x']\nassert split_line('a,,b') == ['a', '', 'b']"
+    },
+    "reference": "def split_line(line):\n    fields, field, quoted, i = [], '', False, 0\n    while i < len(line):\n        c = line[i]\n        if quoted and line[i:i + 2] == '\"\"':\n            field += '\"'\n            i += 1\n        elif c == '\"':\n            quoted = not quoted\n        elif c == ',' and not quoted:\n            fields.append(field)\n            field = ''\n        else:\n            field += c\n        i += 1\n    return fields + [field]\n"
+  },
+  {
+    "id": "code-10-expression",
+    "prompt": "Write a Python function calculate(text) that works out a sum such as '2 + 3 * (4 - 1)' with +, -, *, / and brackets, with the usual order of operations. Do not use eval or exec. Use only the standard library. Reply with only the code.",
+    "max_tokens": 600,
+    "check": {
+      "type": "code",
+      "tests": "assert calculate('2 + 3 * 4') == 14\nassert calculate('(2 + 3) * 4') == 20"
+    },
+    "grade": {
+      "type": "code",
+      "tests": "assert calculate('2 + 3 * 4') == 14\nassert calculate('(2 + 3) * 4') == 20\nassert calculate('10 - 4 - 3') == 3\nassert calculate('8 / 4 / 2') == 1\nassert calculate('2 * (3 + (4 - 1)) - 5') == 7"
+    },
+    "reference": "import ast\nimport operator\n\nOPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}\n\ndef calculate(text):\n    def walk(node):\n        if isinstance(node, ast.BinOp):\n            return OPS[type(node.op)](walk(node.left), walk(node.right))\n        return node.value\n    return walk(ast.parse(text, mode='eval').body)\n"
+  }
+]

@@ -3,9 +3,54 @@
 An LLM gateway that tries the cheap model first. It sends a request to a larger model only
 after a check on the small model's answer fails.
 
-**Status: milestone 4 of 6.** The gateway checks each answer, moves a failed one up to the
-hosted model, keeps private requests on this machine, logs every try in Postgres, and stops a
-key when its budget is spent. The cost report comes next. See [the plan](docs/PLAN.md).
+## The problem
+
+Large hosted models cost money for every request, and private text leaves your computer. Small
+local models are free to call and private, but they are often wrong. ThriftGate asks the small
+model first, checks the answer with plain code, and pays for the large model only when that
+check fails.
+
+```
+your app --> ThriftGate --> key has budget? -- no --> error
+                               |
+                               v
+                          local model --> check -- pass --> answer
+                                            | fail
+                                            v
+                          private? -- yes --> local answer, marked as failed
+                                            | no
+                                            v
+                          hosted model --> check --> answer
+
+Every try goes to Postgres: tokens, time, cost and check result. No prompt or answer text.
+```
+
+It is built with FastAPI, llama.cpp, Postgres and Docker. See [the plan](docs/PLAN.md) for the
+design decisions.
+
+## Results
+
+Measured on 27 December 2026 on an Apple silicon Mac (10 CPU cores) with Qwen3.5 2B, 4-bit:
+30 tasks, each run once, one request at a time.
+
+**Local model alone**
+
+| Task type | Correct |
+|---|---|
+| Quote | 8/10 |
+| Code | 4/10 |
+| JSON | 2/10 |
+| All | 14/30 (47%) |
+
+- Median time 0.45 s. Slowest 5%: 5.97 s.
+- The check passed 17 answers, but only 14 were correct. **3 wrong answers got through.** They
+  were JSON with the right keys and types but wrong numbers or dates.
+- In the routed setup, 12 of 30 requests (40%) failed the check and moved up.
+
+**Not measured yet:** the hosted model was simulated, so there is no real cost, quality or speed
+number for "hosted only" or "routed". This project does not yet show that routing saves money.
+This run used the model's default randomness. The replay now uses temperature 0, so a new run
+can give different numbers.
 
 ## Run it on a Mac
 
@@ -32,8 +77,8 @@ docker compose up -d --wait
 uv run pytest
 ```
 
-You should see `125 passed`. The tests use fake models, so they need no model and no key.
-If Docker is not running, you will see `103 passed, 22 skipped` instead.
+You should see `159 passed`. The tests use fake models, so they need no model and no key.
+If Docker is not running, you will see `136 passed, 23 skipped` instead.
 
 **3. Start the local model** (terminal 1, keep it open)
 
@@ -128,6 +173,34 @@ uv run python -m thriftgate.keys disable --name my-app
 
 This limit is a safety net and not a replacement for the spending limit at the provider.
 
+## Replay and report
+
+The replay sends the same 30 made-up tasks (10 JSON, 10 quote, 10 code) through three setups:
+local only, hosted only, and routed. The gateway must be running.
+
+```sh
+uv run python -m thriftgate.replay
+```
+
+It writes `report.md` and `results.jsonl` to a new folder in `reports/`. By default each task
+runs 3 times in each setup, which is 270 requests.
+
+| Option | Use |
+|---|---|
+| `--repeats 1` | A quicker run |
+| `--only json` | Only tasks whose id starts with `json`, `quote` or `code` |
+| `--setups local` | Only some of the setups: `local`, `hosted`, `auto` |
+| `--pause 5` | Wait 5 seconds between requests, if the provider limits your speed |
+
+- With the simulated hosted model, the report says clearly that it is only a test run.
+- With a real hosted model, the replay first shows the highest possible cost and asks you to
+  type `yes`. The key also needs enough budget.
+- Each task has two tests. The gateway uses the **check** to decide. The **grade** is stricter,
+  the gateway never sees it, and it decides if the answer is counted as correct. The report
+  shows how many wrong answers the check let through.
+- `results.jsonl` holds the answers too, because the tasks are made up. If you write tasks with
+  private text, do not commit that file.
+
 ## The log
 
 Postgres has one row per request and one row per try, with tokens, time, cost and the check
@@ -173,13 +246,57 @@ fake replies only. It has not been run against a real provider yet.
 | `Docker could not start the check` | Open Docker Desktop, wait until it is running, then run `docker pull python:3.13-alpine`. |
 | `Send a valid ThriftGate key` | Run the `export THRIFTGATE_KEY=...` line from step 5 in the same terminal. |
 | `A key named me already exists` | Use another name, such as `--name me2`. |
+| `The budget of this key is too small for the replay` | Raise it: `uv run python -m thriftgate.keys set-budget --name me --budget-usd 5`. |
 | `The local model took too long` | The Mac is short of memory or busy. Close other apps, or use `unsloth/Qwen3.5-0.8B-GGUF:Q4_K_M` in step 3. |
 
 ## What does not work yet
 
-- No report yet.
+- No measured results with a real hosted model yet.
+- A JSON schema check cannot see a wrong value, such as a wrong total.
+- The gateway runs directly on your computer, not in Docker. In a container it would need
+  control of Docker to check code, which is as powerful as full access to the machine.
+  Only Postgres and the code checks use containers.
 - The quote check finds invented quotes. It cannot tell if a real quote answers the question.
 - The code check is only as good as the tests you send. Code written on purpose to trick it
   could still pass.
 - No streaming, tool calls or images. The gateway rejects these requests with a clear error.
 - No encryption (HTTPS) and no rate limit. The gateway listens on your own machine only, so do not put it on the internet.
+
+## Tests on GitHub
+
+`.github/workflows/test.yml` runs the style check and all tests, with real Postgres and Docker,
+on every push. It fails if any test is skipped.
+
+## Five interview questions
+
+**1. Why check with code and not ask another model to judge?**
+Code checks are free, take a fraction of a second for JSON and quotes, and give the same result
+every time. A model judge costs money or time and can be wrong too. The limit is that code can
+only check what has a clear rule. In my run, three wrong JSON answers passed because a schema
+checks the shape and not the truth. For those tasks I would add rules, such as "total equals
+price times count", or check a sample of passed answers with a stronger model.
+
+**2. How do you stop two requests from spending the same money?**
+Checking the budget first and charging later has a race. Before a paid call, one `UPDATE`
+statement both checks that enough is left and holds the highest possible cost. Postgres locks
+the row, so requests are handled one after another. After the call, the real cost replaces the
+hold. A test sends 20 holds at once and exactly 5 fit.
+
+**3. What happens when something breaks?**
+I separate "the answer failed" from "I could not check it". Only a failed check moves a request
+up. If the local model, Docker or Postgres is down, the caller gets an error and no paid call is
+made. The log row is written before the model call. If a paid call times out, I do not know if
+the provider billed it, so the budget counts the highest cost.
+
+**4. How do you keep private data private, and run untrusted code safely?**
+A private request is refused or kept local at the start, and checked again just before any
+hosted call. The local address must be this machine. The log has no column for text. Model code
+runs in a new container with no network, a read-only file system, a non-root user, and limits on
+memory, processes and time. A container is not a perfect wall: for hostile users I would use a
+stronger sandbox, such as a small virtual machine.
+
+**5. Did it save money?**
+I cannot say yet, because the hosted model was simulated. The replay measures cost together with
+quality and slow requests, because a saving that loses quality is a trade and not a free gain.
+What I can say is that the small model alone got 47% right on my 30 tasks, and 40% of routed
+requests would have gone to the paid model.

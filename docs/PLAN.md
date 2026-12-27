@@ -29,11 +29,11 @@ Every attempt is saved in Postgres: tokens, time, cost, pass or fail.
 | 3 | Automatic escalation, private marker, Postgres log | A failed check moves up; a private task never does |
 | 4 | Budgets per key | A key with no money left is stopped before any model call |
 | 5 | Replay tool and report | One report shows cost, pass rate and slowest 5% latency for local only, hosted only and routed |
-| 6 | Docker Compose, CI, final README, five interview questions | A stranger can run it from the README |
+| 6 | CI, final README, five interview questions | A stranger can run it from the README |
 
 ## Folders
 
-Files marked with a number arrive in that milestone. Milestones 1 to 4 are built.
+Files marked with a number arrive in that milestone. All six milestones are built.
 
 ```
 thriftgate/
@@ -49,9 +49,11 @@ thriftgate/
     router.py               try, check, escalate
     store.py, schema.sql    Postgres log and budgets
     keys.py                 make keys and set their budgets
-    replay.py          (5)  runs the fixed tasks
-  tasks/               (5)  the fixed set of tasks
+    replay.py, report.py    runs the fixed tasks and writes the report
+  tasks/tasks.json          the fixed set of 30 tasks
+  reports/                  one folder for each replay
   compose.yaml              runs Postgres
+  .github/workflows/        tests on GitHub
   scripts/                  small demos and a log viewer
   tests/
   docs/PLAN.md
@@ -89,6 +91,14 @@ thriftgate/
    stopped a little before the budget is fully used.
 13. **When the cost is unknown, assume the worst.** A budget that is a little too strict is
    better than one that can be passed.
-14. **Report quality as well as cost.** In the WorkX summary in the project brief, cloud tokens
+14. **A check is not the same as the truth.** A check that passes can still let a wrong answer
+   through. So every replay task also has a stricter grade that the gateway never sees. The
+   report counts the difference, because those mistakes are the hidden cost of routing.
+15. **The replay is made fair on purpose.** The setups take turns at going first, the first call
+   does not count, and every prompt starts with a different line so that llama.cpp cannot reuse
+   earlier work.
+16. **The gateway itself does not run in Docker.** It would need the Docker socket to check
+   code, and that gives a container full control of the computer. Compose runs Postgres only.
+17. **Report quality as well as cost.** In the WorkX summary in the project brief, cloud tokens
    fell 42.61% but the mean score fell from 95.53 to 86.44. A saving without the quality number
    hides the trade.
